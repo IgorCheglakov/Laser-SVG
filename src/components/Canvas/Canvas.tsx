@@ -1992,8 +1992,9 @@ interface CanvasElementProps {
   isSelected?: boolean
 }
 
+const loggedElements = new Map<string, boolean>()
+
 const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSelected }) => {
-  const loggedRef = useRef<string>('')
   const originalStroke = (element as PointElement).stroke || '#000000'
   const commonProps = {
     fill: 'none',
@@ -2029,8 +2030,9 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     let d = ''
     const segments = getCurveSegments(points, isClosed)
     
-    if (loggedRef.current !== element.id) {
-      loggedRef.current = element.id
+    const isFirstRender = !loggedElements.has(element.id)
+    if (isFirstRender) {
+      loggedElements.set(element.id, true)
       console.log('[CanvasElement] points:', points.map(p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', '))
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i]
@@ -2038,8 +2040,6 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
         const py = seg.p1.y * DEFAULTS.MM_TO_PX
         const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
         const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
-        
-        console.log('[CanvasElement loop] i:', i, 'seg.p2.isMoveTo:', seg.p2.isMoveTo, 'p1:', seg.p1.x.toFixed(1), seg.p1.y.toFixed(1), 'p2:', seg.p2.x.toFixed(1), seg.p2.y.toFixed(1))
         
         // If destination point starts a new subpath (isMoveTo), use M instead of L/C
         if (seg.p2.isMoveTo) {
