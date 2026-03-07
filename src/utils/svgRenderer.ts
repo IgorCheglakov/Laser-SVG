@@ -346,6 +346,14 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     }
   }
 
+  if (isClosed && points.length > 2) {
+    const firstPoint = points[0]
+    const lastPoint = points[points.length - 1]
+    if (lastPoint && firstPoint.x === lastPoint.x && firstPoint.y === lastPoint.y) {
+      points.pop()
+    }
+  }
+
   return { points, isClosed }
 }
 
