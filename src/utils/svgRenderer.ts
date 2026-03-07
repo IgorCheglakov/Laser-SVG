@@ -350,7 +350,11 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     const firstPoint = points[0]
     const lastPoint = points[points.length - 1]
     if (lastPoint && firstPoint.x === lastPoint.x && firstPoint.y === lastPoint.y) {
+      const prevHandle = lastPoint.prevControlHandle
       points.pop()
+      if (prevHandle) {
+        firstPoint.prevControlHandle = prevHandle
+      }
     }
   }
 
