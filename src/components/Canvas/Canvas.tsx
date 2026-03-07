@@ -94,6 +94,7 @@ export const Canvas: React.FC = () => {
     if (elements.length > 0) {
       const p = elements[0] as PointElement
       if (p?.points) {
+        console.log('[STORE elements] id:', p.id, 'points:', p.points.length, 'isClosed:', p.isClosedShape, 'pts:', JSON.stringify(p.points))
       }
     }
   }, [elements])
@@ -738,9 +739,9 @@ export const Canvas: React.FC = () => {
           } else {
             if (!selectedIds.includes(clickedElement.id)) {
               setSelectedIds([clickedElement.id])
-            }
-          }
-        } else {
+        }
+      }
+    } else {
           if (!e.ctrlKey && !e.metaKey) {
             setSelectedIds([])
             // Start selection box
@@ -1300,6 +1301,15 @@ export const Canvas: React.FC = () => {
   const handleMouseUp = useCallback((e: React.MouseEvent) => {
     if (isPanning) {
       setIsPanning(false)
+      
+      // Log visible center coordinates
+      const centerScreenX = view.screenWidth / 2
+      const centerScreenY = view.screenHeight / 2
+      
+      const centerCanvasX = (centerScreenX - view.offsetX) / view.scale / DEFAULTS.MM_TO_PX
+      const centerCanvasY = (centerScreenY - view.offsetY) / view.scale / DEFAULTS.MM_TO_PX
+      
+      console.log(`[Canvas] Visible: ${centerCanvasX.toFixed(1)}, ${centerCanvasY.toFixed(1)}`) // Debug center
       
       return
     }
@@ -2019,15 +2029,17 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     let d = ''
     const segments = getCurveSegments(points, isClosed)
     
-    // console.log('[CanvasElement] Rendering:', pointEl.name, 'pts:', points.length, 'segs:', segments.length, 'curves:', segments.filter(s => s.isCurve).length)
     if (loggedRef.current !== element.id) {
       loggedRef.current = element.id
+      console.log('[CanvasElement] points:', points.map(p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', '))
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i]
         const px = seg.p1.x * DEFAULTS.MM_TO_PX
         const py = seg.p1.y * DEFAULTS.MM_TO_PX
         const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
         const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
+        
+        console.log('[CanvasElement loop] i:', i, 'seg.p2.isMoveTo:', seg.p2.isMoveTo, 'p1:', seg.p1.x.toFixed(1), seg.p1.y.toFixed(1), 'p2:', seg.p2.x.toFixed(1), seg.p2.y.toFixed(1))
         
         // If destination point starts a new subpath (isMoveTo), use M instead of L/C
         if (seg.p2.isMoveTo) {
@@ -2040,11 +2052,12 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
             const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
             const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
             const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
-            d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${px} ${py}`
+            d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
           } else {
-            d += ` L ${px} ${py}`
+            d += ` L ${p2x} ${p2y}`
           }
         }
+        console.log('[CanvasElement loop] d after i', i, ':', d)
       }
     } else {
       // repeat the same logic for subsequent renders (without logging)
@@ -2068,10 +2081,11 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
             const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
             d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
           } else {
-            d += ` L ${px} ${py}`
+            d += ` L ${p2x} ${p2y}`
           }
         }
       }
+      console.log('[CanvasElement] d:', d)
     }
     
     // Close path if isClosedShape is true
