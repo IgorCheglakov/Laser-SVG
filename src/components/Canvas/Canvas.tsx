@@ -2085,12 +2085,15 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
           }
         }
       }
-      console.log('[CanvasElement] d:', d)
     }
     
     // Close path if isClosedShape is true
     if (isClosed && points.length > 2) {
       d += ' Z'
+    }
+    
+    if (isFirstRender) {
+      console.log('[CanvasElement] d:', d)
     }
     
     // When selected, render original color + thin blue selection indicator
