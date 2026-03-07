@@ -42,6 +42,21 @@ export function generatePathData(points: PointElement['points'], isClosed: boole
   
   // Close path for closed shapes
   if (isClosed && points.length > 2) {
+    const first = points[0]
+    const last = points[points.length - 1]
+    
+    // Use nextControlHandle from last (outgoing) and prevControlHandle from first (incoming)
+    const hasCp1 = last.nextControlHandle && (last.vertexType === 'corner' || last.vertexType === 'smooth')
+    const hasCp2 = first.prevControlHandle && (first.vertexType === 'corner' || first.vertexType === 'smooth')
+    
+    if (hasCp1 || hasCp2) {
+      const cp1x = last.nextControlHandle ? last.nextControlHandle.x : first.x
+      const cp1y = last.nextControlHandle ? last.nextControlHandle.y : first.y
+      const cp2x = first.prevControlHandle ? first.prevControlHandle.x : first.x
+      const cp2y = first.prevControlHandle ? first.prevControlHandle.y : first.y
+      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${first.x} ${first.y}`
+    }
+    
     d += ' Z'
   }
   

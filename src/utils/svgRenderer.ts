@@ -155,6 +155,8 @@ function parsePathD(d: string): PathCommand[] {
 function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } {
   const rawCommands = parsePathD(d)
   
+  console.log('[convertPathToPoints] rawCommands:', rawCommands.map(c => `${c.type}(${c.params.join(' ')})`).join(', '))
+  
   const points: Point[] = []
   let x = 0
   let y = 0
@@ -240,101 +242,12 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
         }
         break
       }
-      case 'S': {
-        for (let j = 0; j < params.length; j += 4) {
-          const cp2x = isRelative ? x + params[j] : params[j]
-          const cp2y = isRelative ? y + params[j + 1] : params[j + 1]
-          const endX = isRelative ? x + params[j + 2] : params[j + 2]
-          const endY = isRelative ? y + params[j + 3] : params[j + 3]
-
-          const lastPoint = points[points.length - 1]
-          let cp1x = x
-          let cp1y = y
-
-          if (lastPoint && lastPoint.prevControlHandle) {
-            cp1x = x + (x - lastPoint.prevControlHandle.x)
-            cp1y = y + (y - lastPoint.prevControlHandle.y)
-          }
-
-          if (lastPoint) {
-            lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
-          }
-
-          const newPoint: Point = {
-            x: endX,
-            y: endY,
-            vertexType: 'smooth' as VertexType,
-            prevControlHandle: { x: cp2x, y: cp2y },
-          }
-          points.push(newPoint)
-          x = endX
-          y = endY
-        }
-        break
-      }
-      case 'Q': {
-        for (let j = 0; j < params.length; j += 4) {
-          const cpx = isRelative ? x + params[j] : params[j]
-          const cpy = isRelative ? y + params[j + 1] : params[j + 1]
-          const endX = isRelative ? x + params[j + 2] : params[j + 2]
-          const endY = isRelative ? y + params[j + 3] : params[j + 3]
-
-          const lastPoint = points[points.length - 1]
-
-          const cp1x = x + (2 / 3) * (cpx - x)
-          const cp1y = y + (2 / 3) * (cpy - y)
-          const cp2x = endX + (2 / 3) * (cpx - endX)
-          const cp2y = endY + (2 / 3) * (cpy - endY)
-
-          if (lastPoint) {
-            lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
-          }
-
-          const newPoint: Point = {
-            x: endX,
-            y: endY,
-            vertexType: 'smooth' as VertexType,
-            prevControlHandle: { x: cp2x, y: cp2y },
-          }
-          points.push(newPoint)
-          x = endX
-          y = endY
-        }
-        break
-      }
+      case 'S':
+      case 'Q':
       case 'T': {
-        for (let j = 0; j < params.length; j += 2) {
-          const endX = isRelative ? x + params[j] : params[j]
-          const endY = isRelative ? y + params[j + 1] : params[j + 1]
-
-          const lastPoint = points[points.length - 1]
-          let cpx = x
-          let cpy = y
-
-          if (lastPoint && lastPoint.prevControlHandle) {
-            cpx = x + (x - lastPoint.prevControlHandle.x)
-            cpy = y + (y - lastPoint.prevControlHandle.y)
-          }
-
-          const cp1x = x + (2 / 3) * (cpx - x)
-          const cp1y = y + (2 / 3) * (cpy - y)
-          const cp2x = endX + (2 / 3) * (cpx - endX)
-          const cp2y = endY + (2 / 3) * (cpy - endY)
-
-          if (lastPoint) {
-            lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
-          }
-
-          const newPoint: Point = {
-            x: endX,
-            y: endY,
-            vertexType: 'smooth' as VertexType,
-            prevControlHandle: { x: cp2x, y: cp2y },
-          }
-          points.push(newPoint)
-          x = endX
-          y = endY
-        }
+        points.push({ x: startX, y: startY, vertexType: 'straight' as VertexType, isMoveTo: false })
+        x = startX
+        y = startY
         break
       }
       case 'Z': {
@@ -346,18 +259,21 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     }
   }
 
+  // Remove duplicate last point if it matches first point (for closed shapes)
   if (isClosed && points.length > 2) {
     const firstPoint = points[0]
     const lastPoint = points[points.length - 1]
     if (lastPoint && firstPoint.x === lastPoint.x && firstPoint.y === lastPoint.y) {
-      const prevHandle = lastPoint.prevControlHandle
-      points.pop()
-      if (prevHandle) {
-        firstPoint.prevControlHandle = prevHandle
+      const nextHandle = firstPoint.nextControlHandle
+      points.splice(0,1)
+      if (nextHandle) {
+        lastPoint.nextControlHandle = nextHandle
       }
     }
   }
 
+  console.log('[convertPathToPoints] points result:', points.map(p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', '), 'isClosed:', isClosed)
+  
   return { points, isClosed }
 }
 
