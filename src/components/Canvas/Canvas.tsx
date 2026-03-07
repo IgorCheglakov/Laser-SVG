@@ -90,6 +90,14 @@ export const Canvas: React.FC = () => {
     })
   }, [elements, layers])
 
+  useEffect(() => {
+    if (elements.length > 0) {
+      const p = elements[0] as PointElement
+      if (p?.points) {
+      }
+    }
+  }, [elements])
+
   /**
    * Check if element is on a locked layer
    */
@@ -1293,15 +1301,6 @@ export const Canvas: React.FC = () => {
     if (isPanning) {
       setIsPanning(false)
       
-      // Log visible center coordinates
-      const centerScreenX = view.screenWidth / 2
-      const centerScreenY = view.screenHeight / 2
-      
-      const centerCanvasX = (centerScreenX - view.offsetX) / view.scale / DEFAULTS.MM_TO_PX
-      const centerCanvasY = (centerScreenY - view.offsetY) / view.scale / DEFAULTS.MM_TO_PX
-      
-      console.log(`[Canvas] Visible: ${centerCanvasX.toFixed(1)}, ${centerCanvasY.toFixed(1)}`) // Debug center
-      
       return
     }
     
@@ -1896,9 +1895,11 @@ function getCurveSegments(points: Point[], isClosed: boolean): CurveSegment[] {
     // Skip closing segment for open shapes
     if (i === len - 1 && !isClosed) continue
     
-    // For segment from p1 to p2:
-    // - cp1 (entering curve at p1) = p1.nextControlHandle (exits from p1 towards p2)
-    // - cp2 (exiting curve at p2) = p2.prevControlHandle (enters p2 from p1)
+    // For closing segment (i === len - 1 && isClosed), p2 is first point
+    // Clear isMoveTo flag for closing segment - it's not a real new subpath
+    const isClosingSegment = (i === len - 1 && isClosed)
+    const p2ForSegment = isClosingSegment ? { ...p2, isMoveTo: false } : p2
+    
     const hasCp1 = (p1.vertexType === 'corner' || p1.vertexType === 'smooth') && p1.nextControlHandle
     const hasCp2 = (p2.vertexType === 'corner' || p2.vertexType === 'smooth') && p2.prevControlHandle
     
@@ -1911,15 +1912,15 @@ function getCurveSegments(points: Point[], isClosed: boolean): CurveSegment[] {
         p1,
         cp1: cp1Point,
         cp2: cp2Point,
-        p2,
+        p2: p2ForSegment,
         isCurve: true,
       })
     } else {
       segments.push({
         p1,
         cp1: p1,
-        cp2: p2,
-        p2,
+        cp2: p2ForSegment,
+        p2: p2ForSegment,
         isCurve: false,
       })
     }
@@ -1982,6 +1983,7 @@ interface CanvasElementProps {
 }
 
 const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSelected }) => {
+  const loggedRef = useRef<string>('')
   const originalStroke = (element as PointElement).stroke || '#000000'
   const commonProps = {
     fill: 'none',
@@ -2018,27 +2020,56 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     const segments = getCurveSegments(points, isClosed)
     
     // console.log('[CanvasElement] Rendering:', pointEl.name, 'pts:', points.length, 'segs:', segments.length, 'curves:', segments.filter(s => s.isCurve).length)
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i]
-      const px = seg.p1.x * DEFAULTS.MM_TO_PX
-      const py = seg.p1.y * DEFAULTS.MM_TO_PX
-      const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
-      const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
-      
-      // If destination point starts a new subpath (isMoveTo), use M instead of L/C
-      if (seg.p2.isMoveTo) {
-        d += ` M ${p2x} ${p2y}`
-      } else if (i === 0) {
-        d += `M ${px} ${py}`
-      } else {
-        if (seg.isCurve) {
-          const cp1x = seg.cp1.x * DEFAULTS.MM_TO_PX
-          const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
-          const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
-          const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
-          d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
+    if (loggedRef.current !== element.id) {
+      loggedRef.current = element.id
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i]
+        const px = seg.p1.x * DEFAULTS.MM_TO_PX
+        const py = seg.p1.y * DEFAULTS.MM_TO_PX
+        const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
+        const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
+        
+        // If destination point starts a new subpath (isMoveTo), use M instead of L/C
+        if (seg.p2.isMoveTo) {
+          d += ` M ${p2x} ${p2y}`
+        } else if (i === 0) {
+          d += `M ${px} ${py}`
         } else {
-          d += ` L ${p2x} ${p2y}`
+          if (seg.isCurve) {
+            const cp1x = seg.cp1.x * DEFAULTS.MM_TO_PX
+            const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
+            const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
+            const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
+            d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${px} ${py}`
+          } else {
+            d += ` L ${px} ${py}`
+          }
+        }
+      }
+    } else {
+      // repeat the same logic for subsequent renders (without logging)
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i]
+        const px = seg.p1.x * DEFAULTS.MM_TO_PX
+        const py = seg.p1.y * DEFAULTS.MM_TO_PX
+        const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
+        const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
+        
+        // If destination point starts a new subpath (isMoveTo), use M instead of L/C
+        if (seg.p2.isMoveTo) {
+          d += ` M ${p2x} ${p2y}`
+        } else if (i === 0) {
+          d += `M ${px} ${py}`
+        } else {
+          if (seg.isCurve) {
+            const cp1x = seg.cp1.x * DEFAULTS.MM_TO_PX
+            const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
+            const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
+            const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
+            d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
+          } else {
+            d += ` L ${px} ${py}`
+          }
         }
       }
     }
@@ -2047,8 +2078,6 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     if (isClosed && points.length > 2) {
       d += ' Z'
     }
-    
-    // console.log('[CanvasElement] Generated d:', d)
     
     // When selected, render original color + thin blue selection indicator
     if (isSelected) {
