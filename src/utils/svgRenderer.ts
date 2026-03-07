@@ -175,7 +175,18 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
       case 'M': {
         const newX = isRelative ? x + params[0] : params[0]
         const newY = isRelative ? y + params[1] : params[1]
-        points.push({ x: newX, y: newY, vertexType: 'straight' as VertexType, isMoveTo: true })
+        
+        // Check if next command after M is a curve
+        let vertexType: VertexType = 'straight' as VertexType
+        const nextCmd = rawCommands[i + 1]
+        if (nextCmd) {
+          const nextUpperCmd = nextCmd.type.toUpperCase()
+          if (nextUpperCmd === 'C' || nextUpperCmd === 'S' || nextUpperCmd === 'Q' || nextUpperCmd === 'T') {
+            vertexType = 'corner' as VertexType
+          }
+        }
+        
+        points.push({ x: newX, y: newY, vertexType, isMoveTo: true })
         x = newX
         y = newY
         startX = x
@@ -242,7 +253,38 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
         }
         break
       }
-      case 'S':
+      case 'S': {
+        for (let j = 0; j < params.length; j += 4) {
+          const cp2x = isRelative ? x + params[j] : params[j]
+          const cp2y = isRelative ? y + params[j + 1] : params[j + 1]
+          const endX = isRelative ? x + params[j + 2] : params[j + 2]
+          const endY = isRelative ? y + params[j + 3] : params[j + 3]
+
+          const lastPoint = points[points.length - 1]
+          let cp1x = x
+          let cp1y = y
+
+          if (lastPoint && lastPoint.prevControlHandle) {
+            cp1x = x + (x - lastPoint.prevControlHandle.x)
+            cp1y = y + (y - lastPoint.prevControlHandle.y)
+          }
+
+          if (lastPoint) {
+            lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
+          }
+
+          const newPoint: Point = {
+            x: endX,
+            y: endY,
+            vertexType: 'smooth' as VertexType,
+            prevControlHandle: { x: cp2x, y: cp2y },
+          }
+          points.push(newPoint)
+          x = endX
+          y = endY
+        }
+        break
+      }
       case 'Q':
       case 'T': {
         points.push({ x: startX, y: startY, vertexType: 'straight' as VertexType, isMoveTo: false })
