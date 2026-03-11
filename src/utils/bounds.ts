@@ -191,8 +191,7 @@ export function calculateBoundingBox(elements: SVGElement[], selectedIds: string
     const element = pointElements.find(el => el.id === id)
     if (!element || !element.points) continue
     
-    // Use element.bounds getter if available, otherwise fallback to calculateBoundsFromPoints
-    const bounds = (element as any).bounds ?? calculateBoundsFromPoints(element.points, element.isClosedShape)
+    const bounds = element.bounds ?? calculateBoundsFromPoints(element.points, element.isClosedShape)
     minX = Math.min(minX, bounds.x)
     minY = Math.min(minY, bounds.y)
     maxX = Math.max(maxX, bounds.x + bounds.width)

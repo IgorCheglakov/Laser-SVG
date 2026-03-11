@@ -6,13 +6,18 @@
  * Each point can optionally have Bezier curve control points (cp1, cp2).
  */
 
-import type { Point as BasePoint } from './point'
-export { createPointElement, type Bounds, type PointElementProps } from './point'
+import type { Point as BasePoint, Bounds as BaseBounds } from './point'
+export { createPointElement, type PointElementProps } from './point'
 
 /**
  * Point with optional Bezier curve control points
  */
 export type Point = BasePoint
+
+/**
+ * Bounding box type
+ */
+export type Bounds = BaseBounds
 
 /**
  * Represents a rectangle's dimensions and position
@@ -69,6 +74,7 @@ export interface PointElement extends BaseElement {
   rotationCenter?: Point
   angle?: number
   isSimpleLine?: boolean
+  bounds?: Bounds
 }
 
 /**

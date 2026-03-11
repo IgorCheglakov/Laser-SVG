@@ -131,8 +131,6 @@ interface PathCommand {
  * @param currentCommand - The type of the current command (e.g., 'L', 'C', 'S', null)
  * @returns VertexType - 'straight', 'smooth', or 'corner'
  */
-// @ts-ignore - will be used later
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function definePointType(prevCommand: string | null, currentCommand: string | null): VertexType {
   const straightCommands = ['L', 'H', 'V']
   const smoothCommands = ['S', 'T']
@@ -163,8 +161,6 @@ export function definePointType(prevCommand: string | null, currentCommand: stri
  * @param currentIndex - Index of the current command
  * @returns string | null - The type of the previous command, or null if none exists
  */
-// @ts-ignore - will be used later
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function prevNon_M_Z_command(rawCommands: PathCommand[], currentIndex: number): string | null {
   // Check if Z exists in the commands array
   const hasZ = rawCommands.some(cmd => cmd.type.toUpperCase() === 'Z')
@@ -233,6 +229,37 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
   let startY = 0
   let isClosed = false
 
+      // temporary storage for coordinates of the first control handle,
+    // to prevent losing them during the iteration.
+    let hasFirstCp: boolean = false;
+    let firstCpX: number = 0;
+    let firstCpY: number = 0;
+
+
+  // Extract and process first M command before main loop
+  const firstMIndex = rawCommands.findIndex(c => c.type.toUpperCase() === 'M')
+  if (firstMIndex !== -1) {
+    const mCmd = rawCommands[firstMIndex]
+    const isRelative = mCmd.type === mCmd.type.toLowerCase()
+    
+    startX = isRelative ? x + mCmd.params[0] : mCmd.params[0]
+    startY = isRelative ? y + mCmd.params[1] : mCmd.params[1]
+    x = startX
+    y = startY
+
+    // Additional coordinates in M are treated as L commands
+    for (let k = 2; k < mCmd.params.length; k += 2) {
+      const lx = isRelative ? x + mCmd.params[k] : mCmd.params[k]
+      const ly = isRelative ? y + mCmd.params[k + 1] : mCmd.params[k + 1]
+      points.push({ x: lx, y: ly, vertexType: 'straight' as VertexType })
+      x = lx
+      y = ly
+    }
+
+    // Remove M from commands
+    rawCommands.splice(firstMIndex, 1)
+  }
+
   for (let i = 0; i < rawCommands.length; i++) {
     const rawCmd = rawCommands[i]
     const cmd = rawCmd.type
@@ -240,36 +267,18 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     const isRelative = cmd === cmd.toLowerCase()
     const upperCmd = cmd.toUpperCase()
 
-    // Calculate vertexType for current command (except M and Z)
+
+
+    // Calculate vertexType for current command (except Z)
     let calculatedVertexType: VertexType = 'straight' as VertexType
     
-    if (upperCmd !== 'M' && upperCmd !== 'Z') {
+    if (upperCmd !== 'Z') {
       const prevCmd = prevNon_M_Z_command(rawCommands, i)
-      const nextCmd = i + 1 < rawCommands.length ? rawCommands[i + 1].type : null
       const prevUpper = prevCmd ? prevCmd.toUpperCase() : null
-      const nextUpper = nextCmd ? nextCmd.toUpperCase() : null
-      calculatedVertexType = definePointType(prevUpper, nextUpper)
+      calculatedVertexType = definePointType(prevUpper, upperCmd)
     }
 
     switch (upperCmd) {
-      case 'M': {
-        const newX = isRelative ? x + params[0] : params[0]
-        const newY = isRelative ? y + params[1] : params[1]
-        points.push({ x: newX, y: newY, vertexType: 'straight' as VertexType, isMoveTo: true })
-        x = newX
-        y = newY
-        startX = x
-        startY = y
-
-        for (let j = 2; j < params.length; j += 2) {
-          const lx = isRelative ? x + params[j] : params[j]
-          const ly = isRelative ? y + params[j + 1] : params[j + 1]
-          points.push({ x: lx, y: ly, vertexType: 'straight' as VertexType })
-          x = lx
-          y = ly
-        }
-        break
-      }
       case 'L': {
         for (let j = 0; j < params.length; j += 2) {
           const newX = isRelative ? x + params[j] : params[j]
@@ -309,6 +318,13 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
           if (lastPoint) {
             lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
           }
+          else {
+            // If we don't have points yet we preserve the coordinates to add them 
+            // after the cycle.
+            hasFirstCp = true;
+            firstCpX = cp1x;
+            firstCpY = cp1y;
+          }
 
           const newPoint: Point = {
             x: endX,
@@ -338,6 +354,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
             cp1y = y + (y - lastPoint.prevControlHandle.y)
           }
 
+
           if (lastPoint) {
             lastPoint.nextControlHandle = { x: cp1x, y: cp1y }
           }
@@ -363,6 +380,37 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
         break
       }
       case 'Z': {
+        if (points.length > 1) {
+          const firstPoint = points[0]
+          const lastPoint = points[points.length - 1]
+          
+          // fix lastPoint 
+          // If first point has prevControlHandle, reflect it to last point's nextControlHandle
+
+          if (firstPoint.prevControlHandle) {
+            lastPoint.nextControlHandle = {
+              x: firstPoint.prevControlHandle.x,
+              y: firstPoint.prevControlHandle.y
+            }
+          }
+
+          if (hasFirstCp){
+            lastPoint.nextControlHandle = {
+              x: firstCpX,
+              y: firstCpY
+            }
+
+          }
+          
+          // // If last point has prevControlHandle, reflect it to first point's nextControlHandle
+          // if (lastPoint.prevControlHandle) {
+          //   firstPoint.nextControlHandle = {
+          //     x: lastPoint.prevControlHandle.x,
+          //     y: lastPoint.prevControlHandle.y
+          //   }
+          // }
+        }
+        
         x = startX
         y = startY
         isClosed = true
