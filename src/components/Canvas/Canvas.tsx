@@ -739,9 +739,9 @@ export const Canvas: React.FC = () => {
           } else {
             if (!selectedIds.includes(clickedElement.id)) {
               setSelectedIds([clickedElement.id])
-        }
-      }
-    } else {
+            }
+          }
+        } else {
           if (!e.ctrlKey && !e.metaKey) {
             setSelectedIds([])
             // Start selection box
@@ -1992,8 +1992,6 @@ interface CanvasElementProps {
   isSelected?: boolean
 }
 
-const loggedElements = new Map<string, boolean>()
-
 const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSelected }) => {
   const originalStroke = (element as PointElement).stroke || '#000000'
   const commonProps = {
@@ -2026,61 +2024,43 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     const points = pointEl.points
     const isClosed = pointEl.isClosedShape
     
-    // Generate SVG path data using unified curve logic
+    // Generate SVG path data directly from points (without getCurveSegments)
     let d = ''
-    const segments = getCurveSegments(points, isClosed)
     
-    const isFirstRender = !loggedElements.has(element.id)
-    if (isFirstRender) {
-      loggedElements.set(element.id, true)
-      console.log('[CanvasElement] points:', points.map(p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', '))
+    if (points.length > 0) {
+      // Add initial M command
+      const firstPx = points[0].x * DEFAULTS.MM_TO_PX
+      const firstPy = points[0].y * DEFAULTS.MM_TO_PX
+      d += `M ${firstPx} ${firstPy}`
       
-      // Add initial M command before the loop
-      if (segments.length > 0) {
-        const firstPx = segments[0].p1.x * DEFAULTS.MM_TO_PX
-        const firstPy = segments[0].p1.y * DEFAULTS.MM_TO_PX
-        d += `M ${firstPx} ${firstPy}`
-      }
-      
-      for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i]
-        const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
-        const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
+      // Iterate through points to build path
+      for (let i = 0; i < points.length; i++) {
+        const p1 = points[i]
+        const p2 = points[(i + 1) % points.length]
         
-        if (seg.isCurve) {
-          const cp1x = seg.cp1.x * DEFAULTS.MM_TO_PX
-          const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
-          const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
-          const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
-          d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
-        } else if (seg.p2.isMoveTo) {
-          d += ` M ${p2x} ${p2y}`
-        } else {
-          d += ` L ${p2x} ${p2y}`
-        }
-      }
-    } else {
-      // repeat the same logic for subsequent renders (without logging)
-      if (segments.length > 0) {
-        const firstPx = segments[0].p1.x * DEFAULTS.MM_TO_PX
-        const firstPy = segments[0].p1.y * DEFAULTS.MM_TO_PX
-        d += `M ${firstPx} ${firstPy}`
-      }
-      
-      for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i]
-        const p2x = seg.p2.x * DEFAULTS.MM_TO_PX
-        const p2y = seg.p2.y * DEFAULTS.MM_TO_PX
+        // Skip closing segment for open shapes
+        if (i === points.length - 1 && !isClosed) continue
         
-        if (seg.isCurve) {
-          const cp1x = seg.cp1.x * DEFAULTS.MM_TO_PX
-          const cp1y = seg.cp1.y * DEFAULTS.MM_TO_PX
-          const cp2x = seg.cp2.x * DEFAULTS.MM_TO_PX
-          const cp2y = seg.cp2.y * DEFAULTS.MM_TO_PX
-          d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
-        } else if (seg.p2.isMoveTo) {
+        // Determine if this segment is a curve
+        const hasCp1 = p1.nextControlHandle && (p1.vertexType === 'corner' || p1.vertexType === 'smooth')
+        const hasCp2 = p2.prevControlHandle && (p2.vertexType === 'corner' || p2.vertexType === 'smooth')
+        
+        // Calculate p2 coordinates
+        const p2x = p2.x * DEFAULTS.MM_TO_PX
+        const p2y = p2.y * DEFAULTS.MM_TO_PX
+        
+        // If it's a new subpath (isMoveTo), use M
+        if (p2.isMoveTo) {
           d += ` M ${p2x} ${p2y}`
+        } else if (hasCp1 || hasCp2) {
+          // Curve segment
+          const cp1x = hasCp1 ? p1.nextControlHandle!.x * DEFAULTS.MM_TO_PX : p2x
+          const cp1y = hasCp1 ? p1.nextControlHandle!.y * DEFAULTS.MM_TO_PX : p2y
+          const cp2x = hasCp2 ? p2.prevControlHandle!.x * DEFAULTS.MM_TO_PX : p2x
+          const cp2y = hasCp2 ? p2.prevControlHandle!.y * DEFAULTS.MM_TO_PX : p2y
+          d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y}`
         } else {
+          // Straight line
           d += ` L ${p2x} ${p2y}`
         }
       }
@@ -2089,11 +2069,6 @@ const CanvasElement: React.FC<CanvasElementProps> = ({ element, isPreview, isSel
     // Close path if isClosedShape is true
     if (isClosed && points.length > 2) {
       d += ' Z'
-    }
-    
-    if (isFirstRender) {
-      const dFormatted = d.replace(/([MLQCZ])/g, '\n  $1').trim()
-      console.log('[CanvasElement] d:', dFormatted)
     }
     
     // When selected, render original color + thin blue selection indicator
