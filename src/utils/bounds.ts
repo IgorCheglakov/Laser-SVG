@@ -63,6 +63,11 @@ function getCurveSegments(points: Point[], isClosed: boolean): { p1: Point; cp1:
     
     if (i === len - 1 && !isClosed) continue
     
+    // For closing segment (i === len - 1 && isClosed), p2 is first point
+    // Clear isMoveTo flag for closing segment - it's not a real new subpath
+    const isClosingSegment = (i === len - 1 && isClosed)
+    const p2ForSegment = isClosingSegment ? { ...p2, isMoveTo: false } : p2
+    
     const hasCp1 = (p1.vertexType === 'corner' || p1.vertexType === 'smooth') && p1.nextControlHandle
     const hasCp2 = (p2.vertexType === 'corner' || p2.vertexType === 'smooth') && p2.prevControlHandle
     
@@ -74,15 +79,15 @@ function getCurveSegments(points: Point[], isClosed: boolean): { p1: Point; cp1:
         p1,
         cp1: cp1Point,
         cp2: cp2Point,
-        p2,
+        p2: p2ForSegment,
         isCurve: true,
       })
     } else {
       segments.push({
         p1,
         cp1: p1,
-        cp2: p2,
-        p2,
+        cp2: p2ForSegment,
+        p2: p2ForSegment,
         isCurve: false,
       })
     }
@@ -186,7 +191,8 @@ export function calculateBoundingBox(elements: SVGElement[], selectedIds: string
     const element = pointElements.find(el => el.id === id)
     if (!element || !element.points) continue
     
-    const bounds = calculateBoundsFromPoints(element.points, element.isClosedShape)
+    // Use element.bounds getter if available, otherwise fallback to calculateBoundsFromPoints
+    const bounds = (element as any).bounds ?? calculateBoundsFromPoints(element.points, element.isClosedShape)
     minX = Math.min(minX, bounds.x)
     minY = Math.min(minY, bounds.y)
     maxX = Math.max(maxX, bounds.x + bounds.width)
