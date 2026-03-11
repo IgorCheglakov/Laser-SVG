@@ -123,6 +123,77 @@ interface PathCommand {
   params: number[]
 }
 
+/**
+ * Determines the vertex type based on the previous and current SVG path commands.
+ * Used to set correct vertexType ('straight', 'smooth', 'corner') for each point.
+ * 
+ * @param prevCommand - The type of the previous command (e.g., 'L', 'C', 'S', null)
+ * @param currentCommand - The type of the current command (e.g., 'L', 'C', 'S', null)
+ * @returns VertexType - 'straight', 'smooth', or 'corner'
+ */
+// @ts-ignore - will be used later
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function definePointType(prevCommand: string | null, currentCommand: string | null): VertexType {
+  const straightCommands = ['L', 'H', 'V']
+  const smoothCommands = ['S', 'T']
+  const curveCommands = ['C', 'Q']
+  
+  // straight: both are straight lines or one of them is null
+  if ((prevCommand === null || straightCommands.includes(prevCommand)) &&
+      (currentCommand === null || straightCommands.includes(currentCommand))) {
+    return 'straight'
+  }
+  
+  // smooth: prev is curve/smooth, current is smooth
+  if ((curveCommands.includes(prevCommand!) || smoothCommands.includes(prevCommand!)) &&
+      smoothCommands.includes(currentCommand!)) {
+    return 'smooth'
+  }
+  
+  // corner: all other cases
+  return 'corner'
+}
+
+/**
+ * Finds the previous non-M/Z command in the rawCommands array.
+ * Used to determine the previous command type for vertex type calculation.
+ * M and Z commands do not create segments that affect vertex type.
+ * 
+ * @param rawCommands - Array of parsed path commands
+ * @param currentIndex - Index of the current command
+ * @returns string | null - The type of the previous command, or null if none exists
+ */
+// @ts-ignore - will be used later
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function prevNon_M_Z_command(rawCommands: PathCommand[], currentIndex: number): string | null {
+  // Check if Z exists in the commands array
+  const hasZ = rawCommands.some(cmd => cmd.type.toUpperCase() === 'Z')
+  
+  // If current index is 0 (first command)
+  if (currentIndex === 0) {
+    if (hasZ) {
+      // Find the command before Z (for closed shapes)
+      for (let i = rawCommands.length - 1; i >= 0; i--) {
+        const cmdType = rawCommands[i].type.toUpperCase()
+        if (cmdType !== 'M' && cmdType !== 'Z') {
+          return rawCommands[i].type
+        }
+      }
+    }
+    return null // No previous for first point of open path
+  }
+  
+  // Search backwards from currentIndex - 1
+  for (let i = currentIndex - 1; i >= 0; i--) {
+    const cmdType = rawCommands[i].type.toUpperCase()
+    if (cmdType !== 'M' && cmdType !== 'Z') {
+      return rawCommands[i].type
+    }
+  }
+  
+  return null
+}
+
 function parsePathD(d: string): PathCommand[] {
   const commands: PathCommand[] = []
   // Fixed regex - includes all SVG path commands
@@ -155,8 +226,6 @@ function parsePathD(d: string): PathCommand[] {
 function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } {
   const rawCommands = parsePathD(d)
   
-  console.log('[convertPathToPoints] rawCommands:', rawCommands.map(c => `${c.type}(${c.params.join(' ')})`).join(', '))
-  
   const points: Point[] = []
   let x = 0
   let y = 0
@@ -171,22 +240,22 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     const isRelative = cmd === cmd.toLowerCase()
     const upperCmd = cmd.toUpperCase()
 
+    // Calculate vertexType for current command (except M and Z)
+    let calculatedVertexType: VertexType = 'straight' as VertexType
+    
+    if (upperCmd !== 'M' && upperCmd !== 'Z') {
+      const prevCmd = prevNon_M_Z_command(rawCommands, i)
+      const nextCmd = i + 1 < rawCommands.length ? rawCommands[i + 1].type : null
+      const prevUpper = prevCmd ? prevCmd.toUpperCase() : null
+      const nextUpper = nextCmd ? nextCmd.toUpperCase() : null
+      calculatedVertexType = definePointType(prevUpper, nextUpper)
+    }
+
     switch (upperCmd) {
       case 'M': {
         const newX = isRelative ? x + params[0] : params[0]
         const newY = isRelative ? y + params[1] : params[1]
-        
-        // Check if next command after M is a curve
-        let vertexType: VertexType = 'straight' as VertexType
-        const nextCmd = rawCommands[i + 1]
-        if (nextCmd) {
-          const nextUpperCmd = nextCmd.type.toUpperCase()
-          if (nextUpperCmd === 'C' || nextUpperCmd === 'S' || nextUpperCmd === 'Q' || nextUpperCmd === 'T') {
-            vertexType = 'corner' as VertexType
-          }
-        }
-        
-        points.push({ x: newX, y: newY, vertexType, isMoveTo: true })
+        points.push({ x: newX, y: newY, vertexType: 'straight' as VertexType, isMoveTo: true })
         x = newX
         y = newY
         startX = x
@@ -205,7 +274,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
         for (let j = 0; j < params.length; j += 2) {
           const newX = isRelative ? x + params[j] : params[j]
           const newY = isRelative ? y + params[j + 1] : params[j + 1]
-          points.push({ x: newX, y: newY, vertexType: 'straight' as VertexType })
+          points.push({ x: newX, y: newY, vertexType: calculatedVertexType })
           x = newX
           y = newY
         }
@@ -214,7 +283,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
       case 'H': {
         for (let j = 0; j < params.length; j++) {
           const newX = isRelative ? x + params[j] : params[j]
-          points.push({ x: newX, y, vertexType: 'straight' as VertexType })
+          points.push({ x: newX, y, vertexType: calculatedVertexType })
           x = newX
         }
         break
@@ -222,7 +291,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
       case 'V': {
         for (let j = 0; j < params.length; j++) {
           const newY = isRelative ? y + params[j] : params[j]
-          points.push({ x, y: newY, vertexType: 'straight' as VertexType })
+          points.push({ x, y: newY, vertexType: calculatedVertexType })
           y = newY
         }
         break
@@ -244,7 +313,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
           const newPoint: Point = {
             x: endX,
             y: endY,
-            vertexType: 'smooth' as VertexType,
+            vertexType: calculatedVertexType,
             prevControlHandle: { x: cp2x, y: cp2y },
           }
           points.push(newPoint)
@@ -276,7 +345,7 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
           const newPoint: Point = {
             x: endX,
             y: endY,
-            vertexType: 'smooth' as VertexType,
+            vertexType: calculatedVertexType,
             prevControlHandle: { x: cp2x, y: cp2y },
           }
           points.push(newPoint)
@@ -287,7 +356,8 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
       }
       case 'Q':
       case 'T': {
-        points.push({ x: startX, y: startY, vertexType: 'straight' as VertexType, isMoveTo: false })
+        // TODO: implement Q and T commands properly
+        points.push({ x: startX, y: startY, vertexType: calculatedVertexType, isMoveTo: false })
         x = startX
         y = startY
         break
@@ -301,21 +371,6 @@ function convertPathToPoints(d: string): { points: Point[]; isClosed: boolean } 
     }
   }
 
-  // Remove duplicate last point if it matches first point (for closed shapes)
-  if (isClosed && points.length > 2) {
-    const firstPoint = points[0]
-    const lastPoint = points[points.length - 1]
-    if (lastPoint && firstPoint.x === lastPoint.x && firstPoint.y === lastPoint.y) {
-      const nextHandle = firstPoint.nextControlHandle
-      points.splice(0,1)
-      if (nextHandle) {
-        lastPoint.nextControlHandle = nextHandle
-      }
-    }
-  }
-
-  console.log('[convertPathToPoints] points result:', points.map(p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', '), 'isClosed:', isClosed)
-  
   return { points, isClosed }
 }
 
