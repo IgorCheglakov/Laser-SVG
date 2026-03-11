@@ -7,7 +7,19 @@
  * - nextControlHandle: control handle exiting this point (to nextPoint)
  */
 
+import { calculateBoundsFromPoints } from '@/utils/bounds'
+
 export type VertexType = 'straight' | 'corner' | 'smooth'
+
+/**
+ * Represents the bounding box of an element
+ */
+export interface Bounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface Point {
   x: number
@@ -446,4 +458,84 @@ export function convertToSmooth(
     prevControlHandle: prevHandle,
     nextControlHandle: nextHandle,
   }
+}
+
+/**
+ * Props for creating a PointElement
+ * Used as parameter type for createPointElement factory function
+ */
+export interface PointElementProps {
+  id: string
+  name: string
+  points: Point[]
+  stroke: string
+  strokeWidth: number
+  isClosedShape: boolean
+  visible?: boolean
+  locked?: boolean
+  layerId?: string
+  rotationCenter?: Point
+  angle?: number
+  isSimpleLine?: boolean
+}
+
+/**
+ * Local type definition for PointElement (matches index.ts interface)
+ */
+type PointElementType = {
+  type: 'point'
+  id: string
+  name: string
+  points: Point[]
+  stroke: string
+  strokeWidth: number
+  isClosedShape: boolean
+  visible?: boolean
+  locked?: boolean
+  layerId?: string
+  rotationCenter?: Point
+  angle?: number
+  isSimpleLine?: boolean
+  bounds?: Bounds  // getter will be added
+}
+
+/**
+ * Creates a PointElement with computed bounds getter
+ * 
+ * Factory function that returns a PointElement object with an additional
+ * getter property 'bounds' that computes bounding box on-the-fly.
+ * This encapsulates the bounds calculation logic within the element itself.
+ * 
+ * @param props - PointElement properties
+ * @returns PointElement with bounds getter
+ */
+export function createPointElement(props: PointElementProps): PointElementType {
+  // Create base element object
+  const element: PointElementType = {
+    type: 'point',
+    id: props.id,
+    name: props.name,
+    points: props.points,
+    stroke: props.stroke,
+    strokeWidth: props.strokeWidth,
+    isClosedShape: props.isClosedShape,
+    visible: props.visible ?? true,
+    locked: props.locked ?? false,
+    layerId: props.layerId,
+    rotationCenter: props.rotationCenter,
+    angle: props.angle,
+    isSimpleLine: props.isSimpleLine,
+  }
+  
+  // Define getter for bounds - computed on-the-fly when accessed
+  // Uses calculateBoundsFromPoints to include Bezier curve extents
+  Object.defineProperty(element, 'bounds', {
+    get(): Bounds {
+      return calculateBoundsFromPoints(this.points, this.isClosedShape)
+    },
+    enumerable: false,
+    configurable: true,
+  })
+  
+  return element
 }

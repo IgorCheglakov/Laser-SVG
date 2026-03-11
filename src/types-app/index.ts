@@ -7,6 +7,7 @@
  */
 
 import type { Point as BasePoint } from './point'
+export { createPointElement, type Bounds, type PointElementProps } from './point'
 
 /**
  * Point with optional Bezier curve control points
